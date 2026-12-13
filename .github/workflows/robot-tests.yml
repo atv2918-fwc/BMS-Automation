@@ -1,0 +1,32 @@
+name: BMS diagnostic tests
+on: [push, pull_request]
+jobs:
+  robot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+
+      - name: ECU suites (01-03, simulator)
+        run: robot -V testdata/bms_variant_A.py --outputdir results/ecu --exclude web tests
+
+      - name: Start web dashboard in background
+        run: |
+          nohup python webapp/bms_dashboard.py > dashboard.log 2>&1 &
+          for i in $(seq 1 20); do
+            curl -sf http://127.0.0.1:8765/api/state && break
+            sleep 1
+          done
+
+      - name: Web suite (05, headless Chrome)
+        run: robot -V testdata/bms_variant_A.py --outputdir results/web --include web tests
+
+      - name: Upload Robot reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robot-results
+          path: results/
